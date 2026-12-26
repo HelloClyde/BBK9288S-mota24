@@ -23,14 +23,17 @@ static void portrait(int x,int y,int tile){draw_sprite(x,y,tile,2,0);}
 static int floor_number(int f){return f==26?24:f>=23?23:f;}
 #include "interface.h"
 
+static void draw_cell(int x,int y){
+    int left=MAP_X+x*SPRITE_SIZE,top=MAP_Y+y*SPRITE_SIZE;
+    draw_sprite(left,top,tile(g.floor,x,y),1,1);
+    if(x==g.x&&y==g.y)draw_sprite(left,top,300+hero_direction,1,1);
+}
 static void draw_map(void){
     int x,y;
     rect(0,0,WIDTH,HEIGHT,15);
     render_status();
     border(MAP_X-1,MAP_Y-1,MAP_WIDTH+2,MAP_WIDTH+2,0);
-    for(y=0;y<MAP_TILES;y++)for(x=0;x<MAP_TILES;x++)
-        draw_sprite(MAP_X+x*14,MAP_Y+y*14,tile(g.floor,x,y),1,1);
-    draw_sprite(MAP_X+g.x*14,MAP_Y+g.y*14,300+hero_direction,1,1);
+    for(y=0;y<MAP_TILES;y++)for(x=0;x<MAP_TILES;x++)draw_cell(x,y);
 }
 static int char_bytes(const char *s){return (u8)*s>=224?3:(u8)*s>=192?2:1;}
 static int closing_mark(const char *s){

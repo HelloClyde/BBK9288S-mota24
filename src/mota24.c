@@ -22,15 +22,10 @@ enum { HUD_KEY_Y=32, HUD_KEY_X=3, HUD_KEY_STEP=52,
        MAP_X=3, MAP_Y=HUD_KEY_Y+SPRITE_SIZE+2, MAP_TILES=11, MAP_WIDTH=MAP_TILES*SPRITE_SIZE, ACTION_BAR_Y=204 };
 static u8 screen[PITCH*HEIGHT];
 static int dirty;
-static u32 input_now,repeat_direction,repeat_due;
+static u32 input_now,direction_keys,repeat_direction,repeat_due;
 static const char *last_notice;
 static u32 notice_started;
-static u32 direction_repeat(u32 current,u32 now,int enabled){
-    u32 d=current&15u;
-    if(!enabled||!d||(d&(d-1u))){repeat_direction=0;return 0;}
-    if(d!=repeat_direction){repeat_direction=d;repeat_due=now+12;return 0;}
-    if((s32)(now-repeat_due)>=0){repeat_due=now+5;return d;}return 0;
-}
+static int notice_width,notice_offset;
 #include "storage_io.h"
 #include "storage.h"
 /* The left pixel occupies the high nibble. */
@@ -48,6 +43,7 @@ static void fly(void);
 #include "events.h"
 #include "ui_strings.h"
 #include "render.h"
+#include "display.h"
 #include "input.h"
 #ifndef MOTA_HOST
 #include "native.h"

@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "mota24.c"
 static unsigned int screen_gray(int x,int y){
     unsigned int shift=(x&1)?0:4;
@@ -39,6 +40,71 @@ static void snapshot(const char *name){
     render();fprintf(f,"P5\n%d %d\n255\n",WIDTH,HEIGHT);
     for(y=0;y<HEIGHT;y++)for(x=0;x<WIDTH;x++)fputc(screen_gray(x,y)*17,f);
     fclose(f);
+}
+/* Verify both the packed LCD bytes and the back buffer against a full render. */
+static u8 lcd[sizeof(screen)];
+static void check_frame(void){
+    /* Menus intentionally keep static icon poses between user actions. */
+    if(!dirty&&mode!=PLAY)return;
+    if(dirty)draw_frame(lcd,0);
+    assert(!memcmp(lcd,screen,sizeof(screen)));
+    dirty=0;
+    render();
+    assert(!memcmp(lcd,screen,sizeof(screen)));
+}
+static void sample(u32 now,u32 keys){
+    update(now,keys);
+    check_frame();
+}
+static void check_walk(void){
+    enum { RIGHT=1, LEFT=2, DOWN=4, UP=8 };
+    initialize_game();mode=PLAY;displayed_floor=-1;
+    g.x=1;g.y=5;
+    for(int i=0;i<121;i++)g.map[0][i]=0;
+    set(0,2,5,21);set(0,3,5,81);set(0,5,5,82);
+    check_frame();
+    sample(0,RIGHT);
+    assert(g.x==2&&g.keys[0]==1&&hero_frame&&*notice);
+    update(0,RIGHT);assert(!dirty&&g.x==2);
+    sample(3,RIGHT);assert(g.x==2&&!hero_frame);
+    sample(7,RIGHT);assert(g.x==2);
+    sample(8,RIGHT);assert(g.x==3&&!g.keys[0]&&!strcmp(notice,"门已打开"));
+    sample(13,RIGHT);assert(g.x==4&&*notice);
+    sample(18,RIGHT);assert(g.x==4&&!strcmp(notice,"缺少对应颜色钥匙"));
+    update(19,RIGHT);assert(!dirty);
+    sample(19,RIGHT|UP);assert(g.x==4&&g.y==4&&hero_frame&&*notice);
+    sample(20,UP);assert(g.y==4);
+    sample(21,UP|LEFT);assert(g.x==3&&g.y==4&&hero_frame);
+    sample(21,0);sample(21,LEFT);assert(g.x==2);
+    sample(21,0);sample(50,0);assert(g.x==2&&!hero_frame);
+    sample(106,0);assert(!*notice);
+    sample(107,DOWN);assert(g.y==5);
+    sample(147,DOWN);assert(g.y==6); /* no backlog of moves after a stall */
+    sample(147,0);
+    notice="获得圣光徽，可在菜单查看怪物手册";dirty=1;check_frame();
+    for(u32 t=148;t<=310;t++)sample(t,0);
+    assert(!*notice);
+    mode=MENU;dirty=1;sample(311,UP);sample(350,UP);
+    action(4);sample(351,UP);assert(mode==PLAY&&g.y==6);
+    sample(352,0);sample(353,UP);assert(g.y==5);
+    sample(354,0);sample(UINT_MAX-3,UP);assert(g.y==4);
+    sample(3,UP);assert(g.y==4);
+    sample(4,UP);assert(g.y==3);
+    sample(5,0);
+    puts("PASS walking: first press, overlap, release, turn mid-stride, repeat across doors, notices, menu and tick wrap");
+}
+static void check_display(void){
+    initialize_game();mode=PLAY;displayed_floor=-1;
+    for(g.floor=0;g.floor<FLOORS;g.floor++){
+        for(int f=0;f<16;f++){
+            animation_frame=f&1;hero_frame=f%4;hero_direction=f/4;
+            g.x=f%11;g.y=(f*7)%11;
+            dirty=1;check_frame();
+        }
+    }
+    g.floor=0;
+    memset(lcd,0,sizeof(lcd));draw_frame(lcd,1);check_frame();
+    puts("PASS partial LCD updates match full redraws across 27 maps and all hero poses");
 }
 int main(void){
     unsigned int n=0x12345678u,i;
@@ -106,8 +172,7 @@ int main(void){
     mode=MENU;open_storage(1,PLAY);snapshot("save-slots");action(5);snapshot("save-confirm");action(4);action(4);
     mode=ABOUT;snapshot("about");mode=HELP;snapshot("help");mode=WIN;snapshot("ending");
     for(i=0;i<27;i++){g.floor=i;mode=PLAY;render();}
-    assert(direction_repeat(1,0,1)==0&&direction_repeat(1,11,1)==0&&direction_repeat(1,12,1)==1);
-    assert(direction_repeat(1,16,1)==0&&direction_repeat(1,17,1)==1&&direction_repeat(0,18,1)==0);
+    check_walk();check_display();
     puts("PASS portrait input, 100000 arithmetic cases, battle, dialogue, 27 floors and 14 rendered screens");
     return 0;
 }

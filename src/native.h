@@ -1,9 +1,13 @@
 static T_GUI_HWND game_window;
 static u32 held_keys,clock_last,clock_remainder,game_ticks,second_tick;
-static int timer_running,tap_pressed,tap_x,tap_y,paint_pending;
+static int timer_running,tap_pressed,tap_x,tap_y,paint_pending,focused;
 
 #define LCD_MODE0 (*(volatile u8 *)0x00380200u)
 #define LCD_VRAM ((volatile u8 *)0x003c0000u)
+/* Already configured by the firmware. K5.0..3 are active-low direction keys. */
+static u32 read_directions(void){
+    return ~(u32)*(volatile const u8 *)0x000402c1u&15u;
+}
 enum { LCD_BPP_MASK=0x07, LCD_BPP_4=0x02, LCD_LUT_PASS=0x10 };
 static u8 saved_lcd_mode;
 
@@ -18,20 +22,18 @@ static int lcd_set_16_gray(void){
 static void present(void){
     static const u16 anchors[]={0, PITCH*10+47, PITCH*54+39, PITCH*100+20, PITCH*120, sizeof(screen)-1};
     const unsigned mask=LCD_BPP_MASK|LCD_LUT_PASS;
-    int refresh=dirty||paint_pending;
+    int restore=paint_pending;
     unsigned int i;
 
     if((LCD_MODE0&mask)!=(LCD_BPP_4|LCD_LUT_PASS)){
         if(!lcd_set_16_gray())return;
-        refresh=1;
+        restore=1;
     }
     /* MiniGUI may submit its 2-bpp backing surface after a paint or focus event. */
-    for(i=0;!refresh&&i<sizeof(anchors)/sizeof(anchors[0]);i++)
-        refresh=LCD_VRAM[anchors[i]]!=screen[anchors[i]];
-    if(!refresh)return;
-
-    if(dirty)render();
-    for(i=0;i<sizeof(screen);i++)LCD_VRAM[i]=screen[i];
+    for(i=0;!restore&&i<sizeof(anchors)/sizeof(anchors[0]);i++)
+        restore=LCD_VRAM[anchors[i]]!=screen[anchors[i]];
+    if(dirty)draw_frame(LCD_VRAM,restore);
+    else if(restore)blit(LCD_VRAM,0,0,WIDTH,HEIGHT);
     dirty=paint_pending=0;
 }
 
@@ -57,17 +59,27 @@ static void advance_clock(void){
     game_ticks+=clock_remainder/10;clock_remainder%=10;
     if(mode==PLAY||mode==BATTLE)g.seconds+=(game_ticks-second_tick)/40;
     second_tick+=((game_ticks-second_tick)/40)*40;
-    update(game_ticks,held_keys);
+    update(game_ticks,focused?read_directions():0);
 }
 static T_WORD window_proc(T_GUI_HWND window,T_WORD msg,T_GUI_WPARAM key,T_GUI_LPARAM data){
     if(msg==MSG_PAINT){repaint(window);return 0;}
     if(msg==MSG_ERASEBKGND)return 0;
-    if(msg==MSG_TIMER&&key==1)advance_clock();
+    if(msg==MSG_TIMER&&key==1)return 0;
     else if(msg==MSG_KEYDOWN||msg==MSG_KEYUP){
         int k=logical_key(key);if(k<0)return 0;
         if(msg==MSG_KEYUP)held_keys&=~(1u<<k);
-        else if(!(held_keys&(1u<<k))){held_keys|=1u<<k;input_now=game_ticks;action(k);direction_repeat(held_keys,game_ticks,mode==PLAY);}
-    }else if(msg==MSG_KILLFOCUS){held_keys=repeat_direction=0;tap_pressed=0;}
+        else if(!(held_keys&(1u<<k))){
+            held_keys|=1u<<k;
+            /* Map directions come only from K5. A delayed MiniGUI key message
+             * must never add another step or restart a released direction. */
+            if(k>=4||mode!=PLAY)action(k);
+        }
+    }else if(msg==MSG_KILLFOCUS){
+        focused=0;held_keys=direction_keys=repeat_direction=0;tap_pressed=0;
+    }else if(msg==MSG_SETFOCUS){
+        focused=1;direction_keys=read_directions();repeat_direction=0;
+        return tpDL_GUITable->DefaultMainWinProc(window,msg,key,data);
+    }
     else if(msg==MSG_LBUTTONDOWN){tap_pressed=1;tap_x=(short)(data&65535);tap_y=(short)((u32)data>>16);}
     else if(msg==MSG_LBUTTONUP){
         int x=(short)(data&65535),y=(short)((u32)data>>16),dx=x-tap_x,dy=y-tap_y;
@@ -84,6 +96,7 @@ T_WORD App_Main(void){
     /* Reject incompatible LCD sizes instead of passing a short full-frame buffer. */
     if(tpDL_GUITable->GetScrWidth()!=WIDTH||tpDL_GUITable->GetScrHeight()!=HEIGHT)return -1;
     initialize_game();held_keys=clock_remainder=game_ticks=second_tick=0;tap_pressed=paint_pending=0;
+    displayed_floor=-1;focused=1;
     saved_lcd_mode=LCD_MODE0;
     for(i=0;i<sizeof(d);i++)p[i]=0;
     d.dwStyle=WS_VISIBLE;d.dwExStyle=WS_EX_TOPMOST;d.spCaption=(const T_BYTE*)"MOTA24";
@@ -97,9 +110,13 @@ T_WORD App_Main(void){
     if(!timer_running||!lcd_set_16_gray())result=-1;
     else{
         dirty=1;present();
-        while(!quit_requested&&tpDL_GUITable->GetMessage(&msg,game_window)>0){
-            tpDL_GUITable->TranslateMessage(&msg);tpDL_GUITable->DispatchMessage(&msg);
-            if(!quit_requested)present();
+        while(!quit_requested){
+            if(tpDL_ROS33Table&&tpDL_ROS33Table->ros33_rot_rdq)bb9288_task_yield();
+            if(tpDL_GUITable->GetMessage(&msg,0)<=0)break;
+            if(msg.message!=MSG_IDLE){
+                tpDL_GUITable->TranslateMessage(&msg);tpDL_GUITable->DispatchMessage(&msg);
+            }
+            if(!quit_requested){advance_clock();present();}
         }
         for(i=0;i<sizeof(screen);i++)LCD_VRAM[i]=0;
     }

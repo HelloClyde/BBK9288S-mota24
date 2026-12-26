@@ -95,7 +95,8 @@ static void npc_dialog(int t,int floor,u32 flags,int paid){
 }
 static void walk(int dx,int dy){
     int x=g.x,y=g.y,floor=g.floor,t=tile(g.floor,g.x+dx,g.y+dy);u32 flags=g.flags;
-    notice="";last_notice=0;
+    /* Keep feedback readable as the player walks on. A new event replaces it. */
+    if(t!=0){notice="";last_notice=0;}
     if(mode==PLAY&&t>=201&&t<300&&enemy_base[t].hp&&
        !(floor==20&&x+dx==5&&y+dy==7)&&
        !(floor==18&&x+dx==10&&y+dy==10&&!(g.flags&PRINCESS))&&
@@ -111,7 +112,7 @@ static void walk(int dx,int dy){
     if(g.x!=x||g.y!=y||g.floor!=floor){hero_stride^=1;hero_frame=hero_stride?1:3;hero_step_tick=input_now;}
 }
 static void animate_hero(u32 now){
-    if(hero_frame&&now-hero_step_tick>=5){hero_frame=0;dirty=1;}
+    if(hero_frame&&now-hero_step_tick>=3){hero_frame=0;dirty=1;}
 }
 static void book(void){if(g.flags&BOOKFLAG){mode=BOOK;bookpage=0;}else notice="先找到一层圣光徽";}
 static void fly(void){if((g.flags&FLYFLAG)&&g.floor<21){mode=FLY;selection=g.floor;}else notice="需要风之罗盘，21层起无法传送";}

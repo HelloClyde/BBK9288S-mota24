@@ -39,15 +39,20 @@ static void highlight(int x,int y,int w,int h){
 static void arrow(int x,int y,int dir,int ink){
     int i;for(i=0;i<4;i++)rect(x+i*dir,y+i,1,7-i*2,ink);
 }
+static int message_offset(u32 elapsed){
+    if(notice_width<=156||elapsed<=50)return 0;
+    u32 steps=(notice_width-156+5)/6,phase=elapsed%(100+steps*6);
+    u32 pos=phase>50?(phase-50)/6:0;
+    return (int)(pos>steps?steps:pos)*6;
+}
 static void message_text(const char *s){
-    int width,skip=0,x,y=mode==PLAY?205:203;
+    int skip,x,y=mode==PLAY?205:203;
     if(!s||!*s)return;
-    width=text_width(s);x=width>156?2:(160-width)/2;
-    if(s!=last_notice){last_notice=s;notice_started=input_now;}
-    if(width>156){
-        u32 steps=(width-156+5)/6,phase=(input_now-notice_started)%(100+steps*6);
-        if(phase>50){skip=(phase-50)/6;if(skip>(int)steps)skip=steps;skip*=6;}
+    if(s!=last_notice){
+        last_notice=s;notice_started=input_now;notice_width=text_width(s);
     }
+    x=notice_width>156?2:(160-notice_width)/2;
+    skip=notice_offset=message_offset(input_now-notice_started);
     while(*s){
         int n=(u8)*s>=224?3:(u8)*s>=192?2:1,w=n==1?6:12,i;char ch[4];
         if(skip>0){s+=n;skip-=w;continue;}

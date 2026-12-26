@@ -17,25 +17,45 @@ static void touch_at(int x,int y){
     else action(4);
     dirty=1;
 }
-/* Called with elapsed 25 ms ticks, also used by host and native CPU tests. */
+/* K5 bits are right, left, down, up. Only a fresh press starts movement.
+ * Never wait for the previous key to come up, or for a step to finish. */
+enum { WALK_DELAY=8, WALK_PERIOD=5 };
+static void poll_walk(u32 now,u32 held){
+    u32 pressed=held&~direction_keys;
+    direction_keys=held;
+    if(mode!=PLAY){repeat_direction=0;return;}
+    if(pressed){
+        repeat_direction=pressed&-pressed;
+        repeat_due=now+WALK_DELAY;
+    }else{
+        if(!(repeat_direction&held)){repeat_direction=0;return;}
+        if((s32)(now-repeat_due)<0)return;
+        repeat_due=now+WALK_PERIOD;
+    }
+    for(int k=0;k<4;k++)if(repeat_direction==(1u<<k)){
+        int x=g.x,y=g.y,f=g.floor;
+        action(k);
+        /* Holding against a wall or a locked door must not retrigger its hint. */
+        if(mode!=PLAY||(x==g.x&&y==g.y&&f==g.floor))repeat_direction=0;
+        break;
+    }
+}
+/* Sample even between 25 ms ticks so a quick release/repress is not lost. */
 static void update(u32 now,u32 held){
-    u32 repeated;input_now=now;animate_hero(now);advance_battle(now);
-    repeated=direction_repeat(held,now,mode==PLAY);
-    if(repeated){int i;for(i=0;i<4;i++)if(repeated&(1u<<i)){action(i);break;}}
+    input_now=now;
+    poll_walk(now,held&15u);
+    animate_hero(now);advance_battle(now);
     if(now-animation_tick>=16){animation_tick=now;animation_frame^=1;if(mode==PLAY)dirty=1;}
-    if(notice&&notice[0]&&(mode==PLAY||mode==SLOTS||mode==SHOP)){
-        /* Let longer feedback scroll through once before restoring the controls. */
-        if(mode==PLAY&&notice==last_notice){
-            int extra=text_width(notice)-156;
-            if(now-notice_started>=(u32)(extra>0?100+extra:88)){
-                notice="";last_notice=0;
-            }
-        }
-        dirty=1;
+    if(notice&&*notice&&(mode==PLAY||mode==SLOTS||mode==SHOP)){
+        u32 elapsed=now-notice_started;
+        if(notice!=last_notice)dirty=1;
+        else if(mode==PLAY&&elapsed>=(u32)(notice_width>156?100+notice_width-156:88)){
+            notice="";last_notice=0;dirty=1;
+        }else if(message_offset(elapsed)!=notice_offset)dirty=1;
     }
 }
 static void initialize_game(void){
     new_game();mode=TITLE;selection=story_page=0;notice="";help_return=PLAY;hero_direction=3;
     hero_frame=hero_stride=animation_frame=shop_explained=0;animation_tick=input_now=repeat_direction=repeat_due=0;
-    active_slot=quit_requested=0;last_notice=0;dirty=1;
+    direction_keys=0;active_slot=quit_requested=0;last_notice=0;dirty=1;
 }
