@@ -1,0 +1,88 @@
+name: Build and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    if: github.event_name != 'push' || github.ref_type != 'tag'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - &deps
+        name: Verify SDK revision and download pinned dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $expected = git rev-parse HEAD:sdk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $actual = git -C sdk rev-parse HEAD
+          if ($LASTEXITCODE -or $actual -ne $expected) { throw 'SDK revision mismatch' }
+          python sdk/tools/bootstrap.py
+      - &pillow
+        run: python -m pip install Pillow==12.3.0
+      - &tests
+        name: Run Windows host tests
+        run: |
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+            $env:Path += ';C:\msys64\ucrt64\bin'
+          }
+          Get-Command gcc -ErrorAction Stop
+          python tools/test.py
+      - &app
+        run: python build.py
+      - run: python tools/package.py
+      - name: Save temporary build for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with:
+          name: BBK9288S-mota
+          path: dist/release/
+          retention-days: 3
+          if-no-files-found: error
+
+  # Publish files directly from the runner that tested and built this tag.
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: write
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *python
+      - *deps
+      - *pillow
+      - *tests
+      - *app
+      - name: Check tag and emulator-tested digest, then package
+        run: python tools/package.py --tag "$env:GITHUB_REF_NAME"
+      - name: Create release without overwriting existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $options = @('--verify-tag', '--title', "魔塔 $tag", '--notes-file', 'RELEASE_NOTES.md')
+          if ($tag.Contains('-')) { $options += '--prerelease' }
+          $zip = "dist/release/BBK9288S-mota-$($tag.Substring(1)).zip"
+          gh release create "$tag" @options dist/release/mota.exe "$zip" dist/release/SHA256SUMS.txt

@@ -1,0 +1,69 @@
+"""Bareheaded hero in bright plate armor. Frame order follows events.h."""
+from painted_dragon import dragon_tiles
+from painted_npcs import CHARACTERS as NPCS, ANIMATED_CHARACTERS as NPC_FRAMES
+
+
+def _walk(pattern):
+    # Each row contains a rest pose followed by the two strides.
+    rows = [row.split() for row in pattern.splitlines() if row.strip()]
+    idle, step, stride = (tuple(column) for column in zip(*rows, strict=True))
+    return idle, step, idle, stride
+
+
+_DOWN = _walk("""
+.....0000..... .....0000..... .....0000.....
+....05aa500... ....05aa500... ....05aa500...
+...05a555550.. ...05a555550.. ...05a555550..
+..055550550... ..055550550... ..055550550...
+...05afff50... ...05afff50... ...05afff50...
+...0f0ff0f0... ...0f0ff0f0... ...0f0ff0f0...
+.000affffa000. .000affffa000. .000affffa000.
+0ffa0affa0aff0 0ffa0affa0aff0 0ffa0affa0aff0
+0aaa500005aaa0 0aaa500005aaa0 0aaa500005aaa0
+.055affffa550. .055affffa0550 0550affffa550.
+.0fa0aaaa0af0. .0aa0aaaf50fa0 0af05faaa0aa0.
+..0055005500.. ..00af0555000. .0005550fa00..
+..0fa0..0af0.. ...000.0af0... ...0fa0.000...
+..0000..0000.. .......0000... ...0000.......
+""")
+
+_UP = _walk("""
+.....0000..... .....0000..... .....0000.....
+...005aa50.... ...005aa50.... ...005aa50....
+..05555a550... ..05555a550... ..05555a550...
+...055555550.. ...055555550.. ...055555550..
+...05555550... ...05555550... ...05555550...
+...00555500... ...00555500... ...00555500...
+.000505505000. .000505505000. .000505505000.
+0ffa500005aff0 0ffa500005aff0 0ffa500005aff0
+0aaa5faaf5aaa0 0aaa5faaf5aaa0 0aaa5faaf5aaa0
+.0555aaaa5550. .0555aaaa50550 05505aaaa5550.
+.0fa0aaaa0af0. .0aa0aaaa50fa0 0af05aaaa0aa0.
+..0055005500.. ..00af0555000. .0005550fa00..
+..0fa0..0af0.. ...000.0af0... ...0fa0.000...
+..0000..0000.. .......0000... ...0000.......
+""")
+
+_LEFT = _walk("""
+.....0000..... .....0000..... .....0000.....
+....05aa500... ....05aa500... ....05aa500...
+...05a555550.. ...05a555550.. ...05a555550..
+..055555550... ..055555550... ..055555550...
+...0ff55550... ...0ff55550... ...0ff55550...
+...0f0fa550... ...0f0fa550... ...0f0fa550...
+...0fffa50.... ...0fffa500... ...0fffa50....
+....0aa0000... ...00aa0ff50.. ...00aa0000...
+...0af0ffa50.. ..0afaa0aaa50. ..00ffa0faa0..
+...0aa0aaa50.. .0affa550ffa0. .0aaaff05aa50.
+...0aa05550... .0fa05aa500a0. .0fa0555a0fa0.
+...0550fa00... ..0000aa5500.. ..000aa55500..
+...0af000a0... ...0fa00a50... ...0a50.0fa0..
+..0000.0000... ..0000..0000.. ..0000..0000..
+""")
+
+
+_RIGHT = tuple(tuple(row[::-1] for row in _LEFT[i]) for i in (0, 3, 2, 1))
+HERO = (_DOWN, _LEFT, _RIGHT, _UP)
+
+CHARACTERS = {**NPCS, **dragon_tiles(False)}
+ANIMATED_CHARACTERS = {**NPC_FRAMES, **dragon_tiles(True)}

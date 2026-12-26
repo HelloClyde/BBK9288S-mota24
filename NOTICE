@@ -1,0 +1,15 @@
+BBK9288S-mota24 (ported from BBK9588-mota24)
+Copyright 2026 HelloClyde
+
+Original application code and build/test scripts are licensed under Apache-2.0.
+This license does not grant rights to third-party maps, dialogue, pixel artwork,
+fonts, trademarks or their generated representations. See SOURCES.md.
+
+This unofficial adaptation is independent of BBK and 胖老鼠工作室.
+No firmware, NAND image, original font file or device save is included.
+
+BBK9288S SDK, Copyright 2026 HelloClyde.
+SDK runtime and D300 support based on HelloClyde/BBK9288S-600-BBasic
+at 85390b4e0e1336f876f292a3045b21d08440b732, Apache-2.0.
+See the pinned SDK's LICENSE and NOTICE.md for its terms and vendor provenance.
+The application uses its own icon in a temporary SDK build directory.
